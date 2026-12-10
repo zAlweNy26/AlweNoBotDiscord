@@ -26,7 +26,7 @@ interface OsrmResponse {
 // The router.project-osrm.org demo host ignores the profile in the path and always routes by car,
 // so only the FOSSGIS instance and its routed-* prefixes can honour "walk".
 const OSRM_BASE = "https://routing.openstreetmap.de"
-const USER_AGENT = "AlweNoBot (+https://discord.danyalwe.me)"
+const USER_AGENT = "AlweNoBot (+https://discord.danyn.dev)"
 
 function error(description: string) {
   return { embeds: [{ color: ERROR_COLOR, description }] }

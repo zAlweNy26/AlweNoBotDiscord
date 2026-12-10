@@ -55,8 +55,8 @@
   },
   "routes": [
     {
-      "pattern": "discord.danyalwe.me",
-      "zone_name": "danyalwe.me",
+      "pattern": "discord.danyn.dev",
+      "zone_name": "danyn.dev",
       "custom_domain": true,
       "enabled": true,
       "previews_enabled": false
