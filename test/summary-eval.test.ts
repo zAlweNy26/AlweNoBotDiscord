@@ -1,7 +1,7 @@
 import { env } from "cloudflare:test"
+import { createAI } from "agents/models/ai-sdk"
 import { generateText } from "ai"
 import { describe, it } from "vitest"
-import { createWorkersAI } from "workers-ai-provider"
 import { SUMMARY_MODEL, SUMMARY_REQUEST, summarizeWindow, type TranscriptMessage } from "../src/summary"
 import { SUMMARY_PROMPTS, type SummaryPrompts } from "../src/summary-prompts"
 
@@ -116,11 +116,11 @@ const requested = (evalEnv.SUMMARY_EVAL_CONFIGS ?? "")
 const selected = requested.length === 0 ? CONFIGS : CONFIGS.filter((c) => requested.includes(c.label))
 
 function makeSummarize(ai: Env["AI"], cfg: EvalConfig) {
-  const workersai = createWorkersAI({ binding: ai })
+  const provider = createAI({ binding: ai })
   return async (system: string, user: string) => {
     const text = (
       await generateText({
-        model: workersai(cfg.model),
+        model: provider.languageModel(cfg.model),
         maxRetries: 2,
         instructions: system,
         messages: [{ role: "user", content: user }],

@@ -4,7 +4,7 @@
     "lib": ["es2023"],
     "module": "esnext",
     "moduleResolution": "bundler",
-    "types": ["@cloudflare/vitest-pool-workers/types", "node"],
+    "types": ["@cloudflare/vitest-plugin/types", "node"],
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "noImplicitOverride": true,

@@ -1,7 +1,7 @@
+import { createAI } from "agents/models/ai-sdk"
 import { APICallError, generateText } from "ai"
 import { type APIGuildMember, type APIMessage, type REST, Routes } from "discord.js"
 import type { TFunction } from "i18next"
-import { createWorkersAI } from "workers-ai-provider"
 import {
   getGuildSettings,
   listSummaryChannels,
@@ -248,10 +248,11 @@ export const SUMMARY_REQUEST: Pick<Parameters<typeof generateText>[0], "maxRetri
 }
 
 export function createSummarizer(ai: Env["AI"]) {
+  const provider = createAI({ binding: ai })
   return async (system: string, user: string) => {
     const trimmed = (
       await generateText({
-        model: createWorkersAI({ binding: ai })(SUMMARY_MODEL),
+        model: provider(SUMMARY_MODEL),
         ...SUMMARY_REQUEST,
         instructions: system,
         messages: [{ role: "user", content: user }],
@@ -335,8 +336,8 @@ interface AiFailure {
 
 function workersAiErrorCodeOf(error: APICallError) {
   const data = error.data
-  if (typeof data === "object" && data !== null && "workersAIErrorCode" in data) {
-    const code = (data as { workersAIErrorCode?: unknown }).workersAIErrorCode
+  if (typeof data === "object" && data !== null && "code" in data) {
+    const code = (data as { code?: unknown }).code
     if (typeof code === "number") {
       return code
     }

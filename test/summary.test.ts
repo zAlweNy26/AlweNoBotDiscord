@@ -464,9 +464,12 @@ describe("applyGuildNicknames", () => {
 
 describe("createSummarizer", () => {
   it("reads the OpenAI-compatible response returned by the binding", async () => {
-    const run = vi.fn(async () => ({
-      choices: [{ message: { role: "assistant", content: "ciao" } }],
-    }))
+    const run = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ choices: [{ message: { role: "assistant", content: "ciao" } }] }), {
+          headers: { "content-type": "application/json" },
+        }),
+    )
     const summarize = createSummarizer({ run } as unknown as Env["AI"])
 
     await expect(summarize("system", "user")).resolves.toBe("ciao")
@@ -621,7 +624,7 @@ describe("runSummaryPoll", () => {
         url: "workers-ai:binding/run/@cf/zai-org/glm-4.7-flash",
         requestBodyValues: {},
         statusCode: 429,
-        data: { workersAIErrorCode: 3040 },
+        data: { code: 3040 },
       })
     })
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
