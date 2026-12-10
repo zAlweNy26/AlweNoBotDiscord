@@ -35,7 +35,8 @@
     "crons": ["*/5 * * * *"]
   },
   "ai": {
-    "binding": "AI"
+    "binding": "AI",
+    "remote": true
   },
   "queues": {
     "producers": [

@@ -235,12 +235,9 @@ export function buildSummaryEmbed(summary: string, messages: TranscriptMessage[]
   }
 }
 
-export const SUMMARY_MODEL = "@cf/zai-org/glm-5.3-flash"
+export const SUMMARY_MODEL = "@cf/google/gemma-4-26b-a4b-it"
 
-export const SUMMARY_REQUEST: Pick<
-  Parameters<typeof generateText>[0],
-  "maxRetries" | "temperature" | "topP" | "providerOptions"
-> = {
+export const SUMMARY_REQUEST: Pick<Parameters<typeof generateText>[0], "maxRetries" | "temperature" | "topP"> = {
   maxRetries: 2,
   // Shared by the summaries and the mention replies. At 1.0 the model misspelled its way
   // through short italian, and at 1.3 with top_p 0.95 both glm and mistral collapsed into
@@ -248,7 +245,6 @@ export const SUMMARY_REQUEST: Pick<
   // fills up with garbage. The invention comes from the prompts, not from the sampling.
   temperature: 0.8,
   topP: 0.9,
-  providerOptions: { "workers-ai": { reasoning_effort: "low" } },
 }
 
 export function createSummarizer(ai: Env["AI"]) {
@@ -560,7 +556,8 @@ export async function runManualSummary(
       embeds: [buildSummaryEmbed(await summarizeWindow(deps.summarize, messages), messages, t, locale)],
     }
   } catch (error) {
-    console.error(`Manual summary failed for channel ${channelId}`, error)
+    const failure = classifyAiFailure(error)
+    console.error(`Manual summary failed for channel ${channelId}${aiFailureDetail(failure, error)}`, error)
     return {
       embeds: [
         {

@@ -16,15 +16,31 @@ interface EvalConfig {
 
 const PRODUCTION = { model: SUMMARY_MODEL, ...SUMMARY_REQUEST }
 
-// The candidate models are not reasoning models, so they get production sampling without
-// the glm-only reasoning_effort.
+// Candidates whose docs do not expose reasoning_effort keep production sampling only.
 const SAMPLING = { temperature: SUMMARY_REQUEST.temperature, topP: SUMMARY_REQUEST.topP }
 
 const CONFIGS: EvalConfig[] = [
   { label: "production", ...PRODUCTION, prompts: SUMMARY_PROMPTS },
+  {
+    label: "glm-4.7-flash-prod",
+    model: "@cf/zai-org/glm-4.7-flash",
+    ...SAMPLING,
+    prompts: SUMMARY_PROMPTS,
+  },
+  {
+    label: "gemma-4-26b-prod",
+    model: "@cf/google/gemma-4-26b-a4b-it",
+    ...SAMPLING,
+    prompts: SUMMARY_PROMPTS,
+  },
+  {
+    label: "deepseek-v4.1-flash-prod",
+    ...PRODUCTION,
+    model: "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+    prompts: SUMMARY_PROMPTS,
+  },
   { label: "baseline", model: "@cf/zai-org/glm-4.7-flash" },
   { label: "temp02", model: "@cf/zai-org/glm-4.7-flash", temperature: 0.2 },
-  { label: "glm-5.3-flash", model: "@cf/zai-org/glm-5.3-flash", temperature: 0.2 },
   { label: "gemma-4-26b", model: "@cf/google/gemma-4-26b-a4b-it", temperature: 0.2 },
   { label: "gpt-oss-120b", model: "@cf/openai/gpt-oss-120b", temperature: 0.2 },
   {

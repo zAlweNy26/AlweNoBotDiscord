@@ -472,8 +472,8 @@ describe("createSummarizer", () => {
     await expect(summarize("system", "user")).resolves.toBe("ciao")
     expect(run).toHaveBeenCalledTimes(1)
     expect(run).toHaveBeenCalledWith(
-      "@cf/zai-org/glm-5.3-flash",
-      expect.objectContaining({ reasoning_effort: "low" }),
+      "@cf/google/gemma-4-26b-a4b-it",
+      expect.objectContaining({ temperature: 0.8, top_p: 0.9 }),
       expect.anything(),
     )
   })
@@ -848,6 +848,23 @@ describe("runManualSummary", () => {
     const body = await runManualSummary(deps(rest, summarize), "guild", "channel", 10, t, "en")
 
     expect(body.embeds?.[0]?.description).toBe("Couldn't create the summary. Please try again later.")
+  })
+
+  it("logs the AI failure code when summarization fails", async () => {
+    const { rest } = createRest([{ id: "1", content: "first" }])
+    const summarize = vi.fn(async () => {
+      throw new APICallError({
+        message: "5028: model deprecated",
+        url: "workers-ai:binding/run/@cf/google/gemma-4-26b-a4b-it",
+        requestBodyValues: {},
+      })
+    })
+    const error = vi.spyOn(console, "error").mockImplementation(() => {})
+
+    await runManualSummary(deps(rest, summarize), "guild", "channel", 10, t, "en")
+
+    expect(error.mock.calls.flat().join(" ")).toContain("code 5028")
+    error.mockRestore()
   })
 })
 
