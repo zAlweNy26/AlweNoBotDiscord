@@ -22,9 +22,19 @@ Each item below replaces the matching instruction further down.
 - **Observability** keeps the original `logs`/`traces` shape instead of the rewritten top-level
   `enabled` form, so it is unchanged.
 - **DO migrations must stay explicit in `void.config.ts`.** Void only appends
-  `void-durable-gateway-v1` with `new_sqlite_classes`; it never emits the deployed `v1` tag or
-  `deleted_classes: ["GatewayDO"]`. Both old and new storage are SQLite (`v1` used
-  `new_sqlite_classes`), not KV.
+  `void-durable-gateway-v1` with `new_sqlite_classes`; it never emits the deployed `v1` tag. Both
+  old and new storage are SQLite (`v1` used `new_sqlite_classes`), not KV.
+- **The class is renamed, not deleted and recreated.** The first cutover attempt
+  (`deleted_classes: ["GatewayDO"]` + a new `GatewayDurableObject`) failed with Cloudflare error
+  10086: *Cannot delete the Durable Object namespace 'alwenobot_GatewayDO' because it is still
+  referenced by the binding 'GATEWAY'* — the check runs against the live version. The config now
+  carries `v2` with `renamed_classes: [{ from: "GatewayDO", to: "GatewayDurableObject" }]`, which
+  keeps the namespace, so the DO state survives. Void still appends its own
+  `void-durable-gateway-v1` create step after `v2` (visible in `.void-wrangler.jsonc` and the
+  lock). That step is harmless: both deploy modes upload the folded `exports` map through the
+  version API (`GatewayDO: renamed → GatewayDurableObject`, `GatewayDurableObject: sqlite`), not
+  tag migrations. Using `void-durable-gateway-v1` as the rename tag is refused by Void, which
+  requires that tag to create the class.
 - **`void.lock.json` needed no hand edit.** Void merges lock `source` → lock `resolved` → authored
   config three ways, so the old `vars`, `main`, `GATEWAY -> GatewayDO` binding and
   `alwenobot_summary` producer disappear once they are gone from `void.config.ts`. The first build
@@ -90,8 +100,8 @@ behavior identical. The existing `alwenobot` Worker, D1 database, queue, Discord
 - Adopt Void's documented test model: Vitest in Node with mocked bindings, not workerd.
 - All Worker configuration in `env.ts`; all seven keys become Worker secrets.
 - Keep the existing D1 migration history (`d1_migrations`), moving the directory to `db/migrations`.
-- Accept a Durable Object state reset. The gateway session, sequence, resume position and mention
-  cooldowns start fresh; guild settings, role buttons and summary channels in D1 are unaffected.
+- ~~Accept a Durable Object state reset.~~ Superseded: the class is renamed, so the gateway
+  session, sequence, resume position and mention cooldowns survive (see implementation notes).
 - In-place phased cutover: link the existing Worker, validate locally, then one final deployment.
 - The uncommitted `zone_name` removal in `wrangler.jsonc` is intentional and must survive.
 
@@ -99,8 +109,6 @@ behavior identical. The existing `alwenobot` Worker, D1 database, queue, Discord
 
 - No new bot features, commands or behavior changes.
 - No Discord application/command re-registration unless command metadata changes.
-- No cleanup of the old `GatewayDO` namespace after cutover; it can remain unused and be removed
-  later.
 - No CI/CD rewrite in this migration.
 
 ## Target structure
@@ -257,11 +265,7 @@ export default defineConfig({
     ],
     migrations: [
       { tag: "v1", new_sqlite_classes: ["GatewayDO"] },
-      {
-        tag: "void-durable-gateway-v1",
-        new_sqlite_classes: ["GatewayDurableObject"],
-        deleted_classes: ["GatewayDO"],
-      },
+      { tag: "v2", renamed_classes: [{ from: "GatewayDO", to: "GatewayDurableObject" }] },
     ],
     triggers: { crons: ["*/5 * * * *"] },
     observability: {
@@ -439,8 +443,8 @@ lifecycle and registration:
   `GatewayDurableObject`.
 
 The explicit `name: "gateway"` keeps the resource name stable even if the file is renamed later.
-The first deployment performs the class delete/add in atomic mode; the old KV-storage class is
-deleted and the new SQLite-storage class starts empty, as accepted.
+The first deployment renames the class in atomic mode; the namespace and its SQLite storage are
+kept.
 
 ### Registration script
 
@@ -520,7 +524,7 @@ the file was removed and `.void-wrangler.jsonc` is being used.
 4. Upload secrets: `bunx void secret sync .env --yes`. This makes all seven names Worker secrets.
 5. Deploy once with atomic mode:
    `bunx void deploy --platform cloudflare --atomic`
-   The atomic flag is required for the `GatewayDO` deletion and `GatewayDurableObject` creation.
+   The atomic flag is required for the `GatewayDO` → `GatewayDurableObject` rename.
    Do not split this across deployments.
 6. Verify immediately:
    - `curl https://discord.danyn.dev/health` returns `ok`.
@@ -550,14 +554,12 @@ After production verification:
   `void secret sync`, `void db status` and `void deploy`.
 - Keep `void.lock.json` committed and never hand-edit it. Keep `db/migrations/` and its Drizzle
   metadata under version control.
-- Optionally remove the unused `GatewayDO` class definition and its storage later; the migration
-  already deletes the deployed class.
 
 ## Risks and gates
 
 | Risk | Mitigation |
 | --- | --- |
-| DO class delete/add is not rollback-safe | First deploy uses `--atomic`; accepted state reset; backup D1; verify logs immediately. |
+| DO class rename is not rollback-safe (the old version binds `GatewayDO`) | First deploy uses `--atomic`; backup D1; verify logs immediately; roll forward rather than back. |
 | `void migrate` loses the uncommitted route edit | Inspect `void.config.ts` routes; reapply `pattern: "discord.danyn.dev"` without `zone_name`. |
 | Stale root `wrangler.jsonc` reintroduces `GATEWAY -> GatewayDO` | Remove it after migration review and check the generated `.void-wrangler.jsonc`. |
 | D1 history is not recognized | `migrations_table: "d1_migrations"`, `migrations_dir: "./db/migrations"`, and `void db status` must be clean before deploy. |

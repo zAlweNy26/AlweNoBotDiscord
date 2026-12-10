@@ -25,12 +25,12 @@
         ]
       },
       {
-        "tag": "void-durable-gateway-v1",
-        "new_sqlite_classes": [
-          "GatewayDurableObject"
-        ],
-        "deleted_classes": [
-          "GatewayDO"
+        "tag": "v2",
+        "renamed_classes": [
+          {
+            "from": "GatewayDO",
+            "to": "GatewayDurableObject"
+          }
         ]
       }
     ],
@@ -67,6 +67,29 @@
         "migrations_table": "d1_migrations"
       }
     ],
+    "migrations": [
+      {
+        "tag": "v1",
+        "new_sqlite_classes": [
+          "GatewayDO"
+        ]
+      },
+      {
+        "tag": "v2",
+        "renamed_classes": [
+          {
+            "from": "GatewayDO",
+            "to": "GatewayDurableObject"
+          }
+        ]
+      },
+      {
+        "tag": "void-durable-gateway-v1",
+        "new_sqlite_classes": [
+          "GatewayDurableObject"
+        ]
+      }
+    ],
     "workers_dev": false,
     "preview_urls": false,
     "observability": {
@@ -90,25 +113,8 @@
         }
       ]
     },
-    "migrations": [
-      {
-        "tag": "v1",
-        "new_sqlite_classes": [
-          "GatewayDO"
-        ]
-      },
-      {
-        "tag": "void-durable-gateway-v1",
-        "new_sqlite_classes": [
-          "GatewayDurableObject"
-        ],
-        "deleted_classes": [
-          "GatewayDO"
-        ]
-      }
-    ],
     "account_id": "28f9d81693d9f738ed980133d3e09488",
     "compatibility_date": "2026-03-24"
   },
-  "text": "{\n  \"name\": \"alwenobot\",\n  \"routes\": [\n    {\n      \"pattern\": \"discord.danyn.dev\",\n      \"custom_domain\": true\n    }\n  ],\n  \"d1_databases\": [\n    {\n      \"binding\": \"DB\",\n      \"database_name\": \"alwenobot\",\n      \"database_id\": \"8cc75a4b-c389-4a4d-8676-0e8469b889a1\",\n      \"migrations_dir\": \"./db/migrations\",\n      \"migrations_table\": \"d1_migrations\"\n    }\n  ],\n  \"workers_dev\": false,\n  \"preview_urls\": false,\n  \"observability\": {\n    \"logs\": {\n      \"enabled\": true,\n      \"head_sampling_rate\": 1,\n      \"invocation_logs\": true,\n      \"persist\": true\n    },\n    \"traces\": {\n      \"enabled\": false,\n      \"head_sampling_rate\": 1,\n      \"persist\": true\n    }\n  },\n  \"durable_objects\": {\n    \"bindings\": [\n      {\n        \"name\": \"GATEWAY\",\n        \"class_name\": \"GatewayDurableObject\"\n      }\n    ]\n  },\n  \"migrations\": [\n    {\n      \"tag\": \"v1\",\n      \"new_sqlite_classes\": [\n        \"GatewayDO\"\n      ]\n    },\n    {\n      \"tag\": \"void-durable-gateway-v1\",\n      \"new_sqlite_classes\": [\n        \"GatewayDurableObject\"\n      ],\n      \"deleted_classes\": [\n        \"GatewayDO\"\n      ]\n    }\n  ],\n  \"account_id\": \"28f9d81693d9f738ed980133d3e09488\",\n  \"compatibility_date\": \"2026-03-24\"\n}\n"
+  "text": "{\n  \"name\": \"alwenobot\",\n  \"routes\": [\n    {\n      \"pattern\": \"discord.danyn.dev\",\n      \"custom_domain\": true\n    }\n  ],\n  \"d1_databases\": [\n    {\n      \"binding\": \"DB\",\n      \"database_name\": \"alwenobot\",\n      \"database_id\": \"8cc75a4b-c389-4a4d-8676-0e8469b889a1\",\n      \"migrations_dir\": \"./db/migrations\",\n      \"migrations_table\": \"d1_migrations\"\n    }\n  ],\n  \"migrations\": [\n    {\n      \"tag\": \"v1\",\n      \"new_sqlite_classes\": [\n        \"GatewayDO\"\n      ]\n    },\n    {\n      \"tag\": \"v2\",\n      \"renamed_classes\": [\n        {\n          \"from\": \"GatewayDO\",\n          \"to\": \"GatewayDurableObject\"\n        }\n      ]\n    },\n    {\n      \"tag\": \"void-durable-gateway-v1\",\n      \"new_sqlite_classes\": [\n        \"GatewayDurableObject\"\n      ]\n    }\n  ],\n  \"workers_dev\": false,\n  \"preview_urls\": false,\n  \"observability\": {\n    \"logs\": {\n      \"enabled\": true,\n      \"head_sampling_rate\": 1,\n      \"invocation_logs\": true,\n      \"persist\": true\n    },\n    \"traces\": {\n      \"enabled\": false,\n      \"head_sampling_rate\": 1,\n      \"persist\": true\n    }\n  },\n  \"durable_objects\": {\n    \"bindings\": [\n      {\n        \"name\": \"GATEWAY\",\n        \"class_name\": \"GatewayDurableObject\"\n      }\n    ]\n  },\n  \"account_id\": \"28f9d81693d9f738ed980133d3e09488\",\n  \"compatibility_date\": \"2026-03-24\"\n}\n"
 }

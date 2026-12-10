@@ -23,14 +23,10 @@ export default defineConfig({
         migrations_table: "d1_migrations",
       },
     ],
-    // v1 is the tag already deployed by Wrangler; the GatewayDO -> GatewayDurableObject swap resets its storage.
+    // v1 is the tag already deployed by Wrangler. Renaming keeps the namespace that GATEWAY points to.
     migrations: [
       { tag: "v1", new_sqlite_classes: ["GatewayDO"] },
-      {
-        tag: "void-durable-gateway-v1",
-        new_sqlite_classes: ["GatewayDurableObject"],
-        deleted_classes: ["GatewayDO"],
-      },
+      { tag: "v2", renamed_classes: [{ from: "GatewayDO", to: "GatewayDurableObject" }] },
     ],
     workers_dev: false,
     preview_urls: false,
