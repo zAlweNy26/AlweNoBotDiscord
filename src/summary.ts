@@ -2,6 +2,7 @@ import { createAI } from "agents/models/ai-sdk"
 import { APICallError, generateText } from "ai"
 import { type APIGuildMember, type APIMessage, type REST, Routes } from "discord.js"
 import type { TFunction } from "i18next"
+import type { AppEnv } from "./app-env"
 import {
   getGuildSettings,
   listSummaryChannels,
@@ -247,7 +248,7 @@ export const SUMMARY_REQUEST: Pick<Parameters<typeof generateText>[0], "maxRetri
   topP: 0.9,
 }
 
-export function createSummarizer(ai: Env["AI"]) {
+export function createSummarizer(ai: AppEnv["AI"]) {
   const provider = createAI({ binding: ai })
   return async (system: string, user: string) => {
     const trimmed = (
@@ -296,7 +297,7 @@ function statusOf(error: unknown) {
   return undefined
 }
 
-async function handleAccessError(env: Env, channel: SummaryChannel, error: unknown) {
+async function handleAccessError(env: AppEnv, channel: SummaryChannel, error: unknown) {
   const status = statusOf(error)
   if (status === 404) {
     console.warn(`Channel ${channel.channelId} is gone, removing its summary config`)
@@ -310,7 +311,7 @@ async function handleAccessError(env: Env, channel: SummaryChannel, error: unkno
   return false
 }
 
-async function handlePostFailure(env: Env, channel: SummaryChannel, lastMessageId: string, error: unknown) {
+async function handlePostFailure(env: AppEnv, channel: SummaryChannel, lastMessageId: string, error: unknown) {
   if (await handleAccessError(env, channel, error)) return
 
   const failures = channel.failureCount + 1
@@ -376,7 +377,7 @@ function aiFailureDetail(failure: AiFailure, error: unknown) {
 }
 
 async function handleAiFailure(
-  env: Env,
+  env: AppEnv,
   channel: SummaryChannel,
   lastMessageId: string,
   failure: AiFailure,
@@ -412,7 +413,7 @@ async function handleAiFailure(
   })
 }
 
-async function processChannel(env: Env, deps: SummaryDeps, channel: SummaryChannel) {
+async function processChannel(env: AppEnv, deps: SummaryDeps, channel: SummaryChannel) {
   const buffer: TranscriptMessage[] = []
   const nicknames = new Map<string, string | undefined>()
   let cursor = channel.lastMessageId
@@ -505,7 +506,7 @@ async function processChannel(env: Env, deps: SummaryDeps, channel: SummaryChann
   return { posted, idle: false }
 }
 
-export async function runSummaryPoll(env: Env, deps: SummaryDeps, skip: ReadonlySet<string> = new Set()) {
+export async function runSummaryPoll(env: AppEnv, deps: SummaryDeps, skip: ReadonlySet<string> = new Set()) {
   const channels = await listSummaryChannels(env.DB)
   let processed = 0
   const idle: string[] = []

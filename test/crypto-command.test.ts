@@ -1,10 +1,11 @@
+import type { AppEnv } from "../src/app-env"
 import {
   type APIChatInputApplicationCommandInteraction,
   type APIEmbed,
   ApplicationCommandOptionType,
   type REST,
 } from "discord.js"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vite-plus/test"
 import { cryptoCommand } from "../src/commands/crypto"
 import { createTranslator } from "../src/lib/i18n"
 
@@ -36,8 +37,8 @@ describe("cryptoCommand", () => {
       return {}
     })
 
-    cryptoCommand.execute({
-      env: { DISCORD_APPLICATION_ID: "app" } as unknown as Env,
+    void cryptoCommand.execute({
+      env: { DISCORD_APPLICATION_ID: "app" } as unknown as AppEnv,
       t: createTranslator("en"),
       locale: "en",
       rest: { patch } as unknown as REST,

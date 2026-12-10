@@ -1,3 +1,4 @@
+import type { AppEnv } from "../src/app-env"
 import {
   type APIChatInputApplicationCommandInteraction,
   type APIEmbed,
@@ -6,7 +7,7 @@ import {
   MessageFlags,
   type REST,
 } from "discord.js"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vite-plus/test"
 import { runDeferred } from "../src/commands/deferred"
 import { createTranslator } from "../src/lib/i18n"
 
@@ -21,7 +22,7 @@ function createContext(locale = "en") {
   const pending: Promise<unknown>[] = []
   const patched: { embeds?: APIEmbed[] }[] = []
   const context = {
-    env: { DISCORD_APPLICATION_ID: "app" } as unknown as Env,
+    env: { DISCORD_APPLICATION_ID: "app" } as unknown as AppEnv,
     rest: {
       patch: vi.fn(async (_route: string, body: { body: { embeds?: APIEmbed[] } }) => {
         patched.push(body.body)

@@ -6,6 +6,7 @@ import {
   InteractionType,
   type REST,
 } from "discord.js"
+import type { AppEnv } from "./app-env"
 import { commandMap } from "./commands"
 import { handleRoleButton } from "./commands/reactionrole"
 import { discordErrorKey } from "./lib/discord-errors"
@@ -15,7 +16,7 @@ import { ephemeralError } from "./respond"
 export async function routeInteraction(
   interaction: APIInteraction,
   context: {
-    env: Env
+    env: AppEnv
     rest: REST
     waitUntil: (promise: Promise<unknown>) => void
   },

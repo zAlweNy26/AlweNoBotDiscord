@@ -1,5 +1,4 @@
-import { env } from "cloudflare:test"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it } from "vite-plus/test"
 import {
   addRoleButton,
   deleteRoleButtonsForMessage,
@@ -8,6 +7,9 @@ import {
   getRoleButton,
   updateGuildSettings,
 } from "../src/db"
+import { createTestD1 } from "./d1"
+
+const env = { DB: await createTestD1() }
 
 const GUILD_ID = "111111111111111111"
 

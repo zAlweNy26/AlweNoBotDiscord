@@ -4,7 +4,7 @@ import {
   ApplicationCommandOptionType,
   ChannelType,
 } from "discord.js"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it } from "vite-plus/test"
 import { activityCommand } from "../src/commands/activity"
 import { counterCommand, farewellCommand, welcomeCommand } from "../src/commands/config"
 import { getSubcommand, getSubOption } from "../src/commands/options"

@@ -1,5 +1,5 @@
 import { PermissionFlagsBits } from "discord.js"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it } from "vite-plus/test"
 import { canGrant } from "../src/commands/reactionrole"
 
 const MANAGE = PermissionFlagsBits.ManageRoles | PermissionFlagsBits.SendMessages

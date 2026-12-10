@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm"
 import { drizzle } from "drizzle-orm/d1"
-import { guildSettings, roleButtons, summaryChannels } from "./schema"
+import { guildSettings, roleButtons, summaryChannels } from "../db/schema"
 
 export interface GuildSettings {
   guildId: string

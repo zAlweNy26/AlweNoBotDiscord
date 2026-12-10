@@ -1,3 +1,4 @@
+import type { AppEnv } from "../src/app-env"
 import {
   type APIChatInputApplicationCommandInteraction,
   type APIEmbed,
@@ -6,7 +7,7 @@ import {
   PermissionFlagsBits,
   type REST,
 } from "discord.js"
-import { describe, expect, it, vi } from "vitest"
+import { describe, expect, it, vi } from "vite-plus/test"
 import { type ActivityReportMessage, activityCommand, deliverActivityReport } from "../src/commands/activity"
 import { createTranslator } from "../src/lib/i18n"
 import { ephemeralError } from "../src/respond"
@@ -83,8 +84,12 @@ function withResolvedChannel(
   } as unknown as APIChatInputApplicationCommandInteraction
 }
 
+const summaryQueue = vi.hoisted(() => ({ send: vi.fn() }))
+vi.mock("void/queues", () => ({ queues: { summary: summaryQueue } }))
+
 function createEnv(send = vi.fn(async () => {})) {
-  return { env: { alwenobot_summary: { send } } as unknown as Env, send }
+  summaryQueue.send = send
+  return { env: {} as unknown as AppEnv, send }
 }
 
 describe("activityCommand", () => {

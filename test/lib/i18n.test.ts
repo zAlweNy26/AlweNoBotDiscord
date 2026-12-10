@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it } from "vite-plus/test"
 import type { DiscordErrorKey, PermissionLabelKey } from "../../src/lib/discord-errors"
 import { createTranslator, normalizeLocale } from "../../src/lib/i18n"
 

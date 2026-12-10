@@ -30,7 +30,7 @@ export function createTranslator(locale: string | undefined): TFunction {
   }
   // Derived only from static resources, so it is safe to keep across requests in an isolate.
   const instance = i18next.createInstance()
-  instance.init({
+  void instance.init({
     lng: normalized,
     fallbackLng: "en",
     supportedLngs: supportedLocales,

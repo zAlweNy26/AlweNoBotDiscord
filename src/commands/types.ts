@@ -7,11 +7,12 @@ import type {
   SlashCommandSubcommandsOnlyBuilder,
 } from "discord.js"
 import type { TFunction } from "i18next"
+import type { AppEnv } from "../app-env"
 
 export type CommandCategory = "Mod" | "Info" | "Misc"
 
 export interface CommandContext {
-  env: Env
+  env: AppEnv
   rest: REST
   interaction: APIChatInputApplicationCommandInteraction
   waitUntil: (promise: Promise<unknown>) => void

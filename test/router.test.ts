@@ -1,10 +1,11 @@
+import type { AppEnv } from "../src/app-env"
 import { type APIInteraction, DiscordAPIError, InteractionResponseType, InteractionType, type REST } from "discord.js"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it } from "vite-plus/test"
 import { ERROR_COLOR, ephemeralError } from "../src/respond"
 import { routeInteraction } from "../src/router"
 
 const context = {
-  env: { OWNER_ID: "1" } as unknown as Env,
+  env: { OWNER_ID: "1" } as unknown as AppEnv,
   rest: {} as REST,
   waitUntil: () => {},
 }

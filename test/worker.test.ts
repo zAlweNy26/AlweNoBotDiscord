@@ -1,17 +1,24 @@
-import { createExecutionContext, createMessageBatch, env, getQueueResult } from "cloudflare:test"
-import { exports } from "cloudflare:workers"
+import type { AppEnv } from "../src/app-env"
 import {
   type APIChatInputApplicationCommandInteraction,
   InteractionResponseType,
   PermissionFlagsBits,
   type REST,
 } from "discord.js"
-import { describe, expect, it, vi } from "vitest"
+import { describe, expect, it, vi } from "vite-plus/test"
+import { GET } from "../routes/health"
 import { summaryCommand } from "../src/commands/summary"
-import { handleQueueBatch, type QueuedJob } from "../src/index"
+import { handleInteractions } from "../src/interactions"
 import { createTranslator } from "../src/lib/i18n"
+import { handleQueueBatch, type QueuedJob } from "../src/queue"
 import { ephemeralEmbed, ephemeralError, SUCCESS_COLOR } from "../src/respond"
 import type { ManualSummaryDeps } from "../src/summary"
+import { createTestD1 } from "./d1"
+
+const summaryQueue = vi.hoisted(() => ({ send: vi.fn(async () => {}) }))
+vi.mock("void/queues", () => ({ queues: { summary: summaryQueue } }))
+
+const env = { DB: await createTestD1() } as unknown as AppEnv
 
 function createDeps(options: { patchFails?: boolean } = {}): ManualSummaryDeps {
   const rest = {
@@ -36,16 +43,57 @@ function createDeps(options: { patchFails?: boolean } = {}): ManualSummaryDeps {
 function createBatch(
   body: QueuedJob = { kind: "summary", guildId: "guild", channelId: "channel", needed: 10, token: "token" },
 ) {
-  return createMessageBatch<QueuedJob>("alwenobot-summary", [
-    { id: "message-1", timestamp: new Date(0), attempts: 1, body },
-  ])
+  return { messages: [{ body, ack: vi.fn(), retry: vi.fn() }] as const }
+}
+
+function toHex(bytes: Uint8Array) {
+  return [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("")
+}
+
+async function signedRequest(body: string) {
+  const keyPair = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair
+  const timestamp = `${Math.floor(Date.now() / 1000)}`
+  const signature = await crypto.subtle.sign(
+    { name: "Ed25519" },
+    keyPair.privateKey,
+    new TextEncoder().encode(timestamp + body),
+  )
+  const publicKey = (await crypto.subtle.exportKey("raw", keyPair.publicKey)) as ArrayBuffer
+  const request = new Request("https://example.com/interactions", {
+    method: "POST",
+    headers: { "X-Signature-Ed25519": toHex(new Uint8Array(signature)), "X-Signature-Timestamp": timestamp },
+    body,
+  })
+  return { request, publicKeyHex: toHex(new Uint8Array(publicKey)) }
 }
 
 describe("worker", () => {
   it("responds to /health", async () => {
-    const response = await exports.default.fetch("https://example.com/health")
+    const response = (await GET({} as never)) as Response
     expect(response.status).toBe(200)
     expect(await response.text()).toBe("ok")
+  })
+
+  it("rejects interactions whose signature does not match the public key", async () => {
+    const { request } = await signedRequest(JSON.stringify({ type: 1 }))
+    const other = await signedRequest("{}")
+    const waitUntil = vi.fn()
+
+    const response = await handleInteractions(request, { DISCORD_PUBLIC_KEY: other.publicKeyHex } as AppEnv, {
+      waitUntil,
+    })
+
+    expect(response.status).toBe(401)
+  })
+
+  it("answers a signed ping with a pong", async () => {
+    const { request, publicKeyHex } = await signedRequest(JSON.stringify({ type: 1 }))
+
+    const response = await handleInteractions(request, { DISCORD_PUBLIC_KEY: publicKeyHex } as AppEnv, {
+      waitUntil: vi.fn(),
+    })
+
+    expect(await response.json()).toEqual({ type: 1 })
   })
 })
 
@@ -76,6 +124,7 @@ describe("summary manual command", () => {
     })
 
     expect(response.type).toBe(InteractionResponseType.DeferredChannelMessageWithSource)
+    expect(summaryQueue.send).toHaveBeenCalledWith(expect.objectContaining({ kind: "summary", needed: 10 }))
   })
 })
 
@@ -120,24 +169,20 @@ describe("summary command permissions", () => {
 describe("handleQueueBatch", () => {
   it("acks messages that were delivered", async () => {
     const batch = createBatch()
-    const ctx = createExecutionContext()
 
     await handleQueueBatch(batch, createDeps())
 
-    const result = await getQueueResult(batch, ctx)
-    expect(result.explicitAcks).toContain("message-1")
-    expect(result.retryMessages).toEqual([])
+    expect(batch.messages[0].ack).toHaveBeenCalledOnce()
+    expect(batch.messages[0].retry).not.toHaveBeenCalled()
   })
 
   it("retries messages whose delivery failed", async () => {
     const batch = createBatch()
-    const ctx = createExecutionContext()
 
     await handleQueueBatch(batch, createDeps({ patchFails: true }))
 
-    const result = await getQueueResult(batch, ctx)
-    expect(result.retryMessages.map((message: { msgId: string }) => message.msgId)).toEqual(["message-1"])
-    expect(result.explicitAcks).toEqual([])
+    expect(batch.messages[0].retry).toHaveBeenCalledOnce()
+    expect(batch.messages[0].ack).not.toHaveBeenCalled()
   })
 
   it("routes activity jobs to the activity worker instead of the summarizer", async () => {
@@ -158,12 +203,10 @@ describe("handleQueueBatch", () => {
     } as unknown as REST
     const summarize = vi.fn(async () => "riassunto")
     const batch = createBatch({ kind: "activity", channelId: "channel", token: "token", locale: "en" })
-    const ctx = createExecutionContext()
 
     await handleQueueBatch(batch, { rest, summarize, applicationId: "app" })
 
-    const result = await getQueueResult(batch, ctx)
-    expect(result.explicitAcks).toContain("message-1")
+    expect(batch.messages[0].ack).toHaveBeenCalledOnce()
     expect(summarize).not.toHaveBeenCalled()
     expect(patched[0]?.embeds[0]?.title).toBe("📊 Most active users")
   })

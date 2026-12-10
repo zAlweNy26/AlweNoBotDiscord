@@ -1,5 +1,5 @@
 import { type REST, Routes } from "discord.js"
-import { describe, expect, it, vi } from "vitest"
+import { describe, expect, it, vi } from "vite-plus/test"
 import { appendLine, INTERFERE_CONTEXT_LINES, isIgnoreMarker, replyToInterfere } from "../src/interfere"
 import type { MentionMessage } from "../src/mention"
 

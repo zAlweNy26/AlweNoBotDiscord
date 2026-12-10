@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it } from "vite-plus/test"
 import { fillMessage } from "../src/gateway/messages"
 
 const member = { id: "123", username: "alwe" }

@@ -1,39 +1,13 @@
-import { readFileSync } from "node:fs"
 import { REST, Routes } from "discord.js"
 import { commands } from "../src/commands"
 import { applyCommandLocalizations } from "../src/lib/localize-commands"
 import { commandDescriptionLocalizations } from "../src/locales/descriptions.it"
 
-function loadDevVars() {
-  let content: string
-  try {
-    content = readFileSync(".dev.vars", "utf8")
-  } catch {
-    return {}
-  }
-
-  const vars: Record<string, string> = {}
-  for (const line of content.split("\n")) {
-    const match = /^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/.exec(line)
-    if (!match) {
-      continue
-    }
-    const key = match[1]
-    const value = match[2]?.replace(/^["']|["']$/g, "") ?? ""
-    if (key && value) {
-      vars[key] = value
-    }
-  }
-  return vars
-}
-
-const vars: Record<string, string | undefined> = { ...loadDevVars(), ...process.env }
-const token = vars.DISCORD_TOKEN
-const applicationId = vars.DISCORD_APPLICATION_ID
-const guildId = vars.DISCORD_GUILD_ID
+// Bun loads .env into process.env before running the script.
+const { DISCORD_TOKEN: token, DISCORD_APPLICATION_ID: applicationId, DISCORD_GUILD_ID: guildId } = process.env
 
 if (!token || !applicationId) {
-  console.error("Set DISCORD_TOKEN and DISCORD_APPLICATION_ID in .dev.vars")
+  console.error("Set DISCORD_TOKEN and DISCORD_APPLICATION_ID in .env")
   process.exit(1)
 }
 

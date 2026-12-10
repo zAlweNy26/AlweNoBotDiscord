@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it } from "vite-plus/test"
 import { verifyDiscordSignature } from "../src/verify"
 
 function toHex(bytes: Uint8Array): string {

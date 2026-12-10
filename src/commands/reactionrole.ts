@@ -12,6 +12,7 @@ import {
   SlashCommandBuilder,
 } from "discord.js"
 import type { TFunction } from "i18next"
+import type { AppEnv } from "../app-env"
 import { addRoleButton, deleteRoleButtonsForMessage, getRoleButton } from "../db"
 import { permissionErrorMessage } from "../lib/discord-errors"
 import { ERROR_COLOR, ephemeralEmbed, ephemeralError, SUCCESS_COLOR } from "../respond"
@@ -34,7 +35,7 @@ export function canGrant(rolePermissions: string | undefined, invokerPermissions
 }
 
 export async function handleRoleButton(
-  context: { env: Env; rest: REST; t: TFunction; locale: string },
+  context: { env: AppEnv; rest: REST; t: TFunction; locale: string },
   interaction: APIMessageComponentInteraction,
 ) {
   const customId = interaction.data.custom_id

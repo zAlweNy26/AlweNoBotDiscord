@@ -1,5 +1,6 @@
 import { type APIMessage, ChannelType, PermissionFlagsBits, type REST, Routes, SlashCommandBuilder } from "discord.js"
 import type { TFunction } from "i18next"
+import { queues } from "void/queues"
 import { type ActivityMessage, rankActivity } from "../lib/activity"
 import { discordErrorDetail, permissionErrorMessage } from "../lib/discord-errors"
 import { createTranslator } from "../lib/i18n"
@@ -131,7 +132,7 @@ export const activityCommand: Command = {
         .setDescription("Channel to analyze (defaults to the current one)")
         .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement),
     ),
-  async execute({ env, interaction, t, locale }) {
+  async execute({ interaction, t, locale }) {
     if (!interaction.guild_id) {
       return ephemeralError(t(($) => $.common.guildOnly))
     }
@@ -150,7 +151,7 @@ export const activityCommand: Command = {
     }
     const channelId = requested ?? interaction.channel_id
     try {
-      await env.alwenobot_summary.send({
+      await queues.summary.send({
         kind: "activity",
         channelId,
         token: interaction.token,

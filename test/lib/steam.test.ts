@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it } from "vite-plus/test"
 import { parseSteamInput, steamId64FromAccountId } from "../../src/lib/steam"
 
 describe("steamId64FromAccountId", () => {

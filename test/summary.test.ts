@@ -1,7 +1,7 @@
-import { env } from "cloudflare:test"
+import type { AppEnv } from "../src/app-env"
 import { APICallError } from "ai"
 import { type APIEmbed, type APIMessage, type REST, Routes } from "discord.js"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { addSummaryChannel, getSummaryChannel, updateSummaryProgress } from "../src/db"
 import { createTranslator } from "../src/lib/i18n"
 import {
@@ -21,8 +21,10 @@ import {
   type TranscriptMessage,
 } from "../src/summary"
 import { SUMMARY_PROMPTS } from "../src/summary-prompts"
+import { createTestD1 } from "./d1"
 
 const t = createTranslator("en")
+const env = { DB: await createTestD1() }
 
 interface FakeMessage {
   id: string
@@ -470,7 +472,7 @@ describe("createSummarizer", () => {
           headers: { "content-type": "application/json" },
         }),
     )
-    const summarize = createSummarizer({ run } as unknown as Env["AI"])
+    const summarize = createSummarizer({ run } as unknown as AppEnv["AI"])
 
     await expect(summarize("system", "user")).resolves.toBe("ciao")
     expect(run).toHaveBeenCalledTimes(1)
@@ -543,7 +545,7 @@ describe("runSummaryPoll", () => {
   it("does nothing when the threshold is not reached", async () => {
     await addSummaryChannel(env.DB, "guild", "channel", 2, "0")
     const { rest, posted } = createRest([{ id: "100", content: "hello" }])
-    const result = await runSummaryPoll(env as unknown as Env, deps(rest, createSummarize()))
+    const result = await runSummaryPoll(env as unknown as AppEnv, deps(rest, createSummarize()))
 
     expect(result.processed).toBe(0)
     expect(posted).toHaveLength(0)
@@ -559,7 +561,7 @@ describe("runSummaryPoll", () => {
       { id: "103", content: "   " },
       { id: "104", content: "second" },
     ])
-    await runSummaryPoll(env as unknown as Env, deps(rest, createSummarize()))
+    await runSummaryPoll(env as unknown as AppEnv, deps(rest, createSummarize()))
 
     expect(posted).toHaveLength(1)
     expect((await getSummaryChannel(env.DB, "guild", "channel"))?.lastMessageId).toBe("104")
@@ -572,7 +574,7 @@ describe("runSummaryPoll", () => {
       { id: "101", content: "second" },
       { id: "102", content: "third" },
     ])
-    const result = await runSummaryPoll(env as unknown as Env, deps(rest, createSummarize()))
+    const result = await runSummaryPoll(env as unknown as AppEnv, deps(rest, createSummarize()))
 
     expect(result.processed).toBe(1)
     expect(posted).toHaveLength(1)
@@ -588,7 +590,7 @@ describe("runSummaryPoll", () => {
       content: `message ${index}`,
     }))
     const { rest, posted } = createRest(messages)
-    const result = await runSummaryPoll(env as unknown as Env, deps(rest, createSummarize()))
+    const result = await runSummaryPoll(env as unknown as AppEnv, deps(rest, createSummarize()))
 
     expect(result.processed).toBe(3)
     expect(posted).toHaveLength(3)
@@ -604,7 +606,7 @@ describe("runSummaryPoll", () => {
     const summarize = vi.fn(async () => {
       throw new Error("ai down")
     })
-    await runSummaryPoll(env as unknown as Env, deps(rest, summarize))
+    await runSummaryPoll(env as unknown as AppEnv, deps(rest, summarize))
 
     expect(posted).toHaveLength(0)
     const row = await getSummaryChannel(env.DB, "guild", "channel")
@@ -629,7 +631,7 @@ describe("runSummaryPoll", () => {
     })
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
 
-    await runSummaryPoll(env as unknown as Env, deps(rest, summarize))
+    await runSummaryPoll(env as unknown as AppEnv, deps(rest, summarize))
 
     expect(posted).toHaveLength(0)
     const row = await getSummaryChannel(env.DB, "guild", "channel")
@@ -654,7 +656,7 @@ describe("runSummaryPoll", () => {
     })
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
 
-    await runSummaryPoll(env as unknown as Env, deps(rest, summarize))
+    await runSummaryPoll(env as unknown as AppEnv, deps(rest, summarize))
 
     expect(posted).toHaveLength(0)
     const row = await getSummaryChannel(env.DB, "guild", "channel")
@@ -674,7 +676,7 @@ describe("runSummaryPoll", () => {
     const summarize = vi.fn(async () => {
       throw new Error("ai down")
     })
-    await runSummaryPoll(env as unknown as Env, deps(rest, summarize))
+    await runSummaryPoll(env as unknown as AppEnv, deps(rest, summarize))
 
     expect(posted).toHaveLength(0)
     const row = await getSummaryChannel(env.DB, "guild", "channel")
@@ -694,7 +696,7 @@ describe("runSummaryPoll", () => {
     })
     const failingRest = { get: rest.get, post } as unknown as REST
 
-    await runSummaryPoll(env as unknown as Env, deps(failingRest, createSummarize()))
+    await runSummaryPoll(env as unknown as AppEnv, deps(failingRest, createSummarize()))
 
     const row = await getSummaryChannel(env.DB, "guild", "channel")
     expect(row?.lastMessageId).toBe("101")
@@ -707,7 +709,7 @@ describe("runSummaryPoll", () => {
       throw Object.assign(new Error("Unknown Channel"), { status: 404 })
     })
     const rest = { get, post: vi.fn() } as unknown as REST
-    await runSummaryPoll(env as unknown as Env, deps(rest, createSummarize()))
+    await runSummaryPoll(env as unknown as AppEnv, deps(rest, createSummarize()))
 
     expect(await getSummaryChannel(env.DB, "guild", "channel")).toBeNull()
   })
@@ -718,7 +720,7 @@ describe("runSummaryPoll", () => {
       throw Object.assign(new Error("Missing Access"), { status: 403 })
     })
     const rest = { get, post: vi.fn() } as unknown as REST
-    await runSummaryPoll(env as unknown as Env, deps(rest, createSummarize()))
+    await runSummaryPoll(env as unknown as AppEnv, deps(rest, createSummarize()))
 
     expect(await getSummaryChannel(env.DB, "guild", "channel")).not.toBeNull()
   })
@@ -731,7 +733,7 @@ describe("runSummaryPoll", () => {
     }))
     const { rest, posted } = createRest(messages)
     const summarize = createSummarize()
-    await runSummaryPoll(env as unknown as Env, deps(rest, summarize))
+    await runSummaryPoll(env as unknown as AppEnv, deps(rest, summarize))
 
     expect(posted).toHaveLength(1)
     expect(summarize).toHaveBeenCalledTimes(3)
@@ -745,7 +747,7 @@ describe("runSummaryPoll", () => {
       bot: true,
     }))
     const { rest, posted } = createRest(messages)
-    const result = await runSummaryPoll(env as unknown as Env, deps(rest, createSummarize()))
+    const result = await runSummaryPoll(env as unknown as AppEnv, deps(rest, createSummarize()))
 
     expect(posted).toHaveLength(0)
     expect(result.idle).toEqual([])
@@ -760,7 +762,7 @@ describe("runSummaryPoll", () => {
       bot: index % 1_000 !== 0,
     }))
     const { rest, posted } = createRest(messages)
-    await runSummaryPoll(env as unknown as Env, deps(rest, createSummarize()))
+    await runSummaryPoll(env as unknown as AppEnv, deps(rest, createSummarize()))
 
     expect(posted).toHaveLength(1)
     expect((await getSummaryChannel(env.DB, "guild", "channel"))?.lastMessageId).toBe("2000")
@@ -769,11 +771,11 @@ describe("runSummaryPoll", () => {
   it("reports channels waiting for messages and skips them next time", async () => {
     await addSummaryChannel(env.DB, "guild", "channel", 2, "0")
     const { rest } = createRest([{ id: "100", content: "hello" }])
-    const first = await runSummaryPoll(env as unknown as Env, deps(rest, createSummarize()))
+    const first = await runSummaryPoll(env as unknown as AppEnv, deps(rest, createSummarize()))
     expect(first.idle).toEqual(["channel"])
 
     const calls = vi.mocked(rest.get).mock.calls.length
-    await runSummaryPoll(env as unknown as Env, deps(rest, createSummarize()), new Set(first.idle))
+    await runSummaryPoll(env as unknown as AppEnv, deps(rest, createSummarize()), new Set(first.idle))
     expect(vi.mocked(rest.get).mock.calls.length).toBe(calls)
   })
 })

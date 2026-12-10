@@ -12,56 +12,73 @@ list. Keep each fact in one file only.
 
 A Discord bot with no always-on process. Two entry paths:
 
-- **Slash commands** arrive as signed HTTP POSTs to `/interactions`. `index.ts` verifies the
-  Ed25519 signature, `router.ts` dispatches to a `Command`, and the reply *is* the HTTP response.
+- **Slash commands** arrive as signed HTTP POSTs to `/interactions`. `src/interactions.ts`
+  verifies the Ed25519 signature, `router.ts` dispatches to a `Command`, and the reply *is* the HTTP response.
 - **Member events** (join, leave, counter) need a real gateway socket, so one Durable Object
-  (`GatewayDO`) holds it and wakes on DO alarms.
+  (`GatewayDurableObject`) holds it and wakes on DO alarms.
 
 Supporting pieces: D1 + Drizzle for guild settings, Cloudflare Queues for `/summary manual` so
 long channel scans never hit the interaction timeout, Workers AI for the summaries themselves,
 and a cron trigger firing every five minutes to keep the DO alive and poll summary windows.
 
+It is a native [Void](https://void.cloud) app: Void generates the Worker entry from the convention
+directories at the repo root and infers the bindings (`DB`, `AI`, `GATEWAY`, `QUEUE_SUMMARY`).
+
 ```
+routes/                 health.ts (GET /health), interactions.ts (POST /interactions)
+crons/keepalive.ts      every 5 minutes: DO /ensure + /summary-poll
+queues/summary.ts       consumer of the alwenobot-summary queue (manual summaries, activity)
+durable-objects/
+  gateway.ts            GatewayDurableObject holding the Discord gateway
+db/
+  schema.ts             Drizzle schema — source of truth for migrations
+  migrations/           generated SQL — never hand-written
+env.ts                  env schema; every key is a Worker secret (public IDs are worker.vars)
+void.config.ts          Worker settings, D1 binding, routes, DO migration history
 src/
-  index.ts              Worker fetch/scheduled/queue entry, signature verification
+  app-env.ts            AppEnv: the typed Worker bindings
+  interactions.ts       signature verification, then the router
+  queue.ts              QueuedJob and the queue batch dispatcher
   router.ts             interaction router (commands + message components)
   respond.ts            response builders (embeds, ephemeral, deferred)
   verify.ts             Ed25519 interaction signature verification
   db.ts                 Drizzle queries (guild settings, role buttons, summary channels)
-  schema.ts             Drizzle schema — source of truth for migrations
   summary.ts            cron poller + manual summary worker (Workers AI)
   commands/             one file per slash command, plus index/registry/types
   commands/deferred.ts  runDeferred helper
   commands/options.ts   typed option accessors
-  gateway/GatewayDO.ts  Durable Object holding the Discord gateway
   gateway/messages.ts   {{utente}} / {{membri}} template helpers
   lib/                  pure, framework-free helpers (tested)
-migrations/             drizzle-kit generated SQL — never hand-written
 scripts/                register-commands.ts
-test/                   Vitest suites running in real workerd
+test/                   Vitest suites running in Node (Miniflare D1, binding fakes)
 ```
+
+Do not put tests or helpers inside `routes/`, `crons/`, `queues/` or `durable-objects/`: Void
+treats every file there as part of the app.
 
 ## 2. Toolchain
 
-Bun only. NEVER `npm`, `npx`, `yarn` or `pnpm`.
+Bun is the package manager. NEVER `npm`, `npx`, `yarn` or `pnpm`. Dev, build, test, lint and format
+go through Vite+ (`vp`); deploy and data through the `void` CLI.
 
 Run these freely:
 
 | Command | What it does |
 | --- | --- |
-| `bun run check` | Biome + `tsc --noEmit` |
-| `bun run test` | Vitest in the Workers pool |
-| `bun run fix` | Biome autofix |
-| `bun run types` | regenerate `worker-configuration.d.ts` |
-| `bun run d1:migrate:local` | apply migrations to the local D1 |
-| `bunx drizzle-kit generate` | generate a migration from `schema.ts` |
+| `bun run check` | `vp check`: Oxfmt + Oxlint + type check |
+| `bun run test` | `vp test`: Vitest in Node |
+| `bun run fix` | format and lint autofix |
+| `bun run build` | build the Worker |
+| `bun run dev` | Void dev server with local D1 (applies `db/migrations/` itself) |
+| `bunx void prepare` | regenerate the types under `.void/` |
+| `bun run db:generate` | generate a migration from `db/schema.ts` |
 
 NEVER run these unless explicitly told to — they touch production:
 
-- `bun run deploy` — ships live code **and** rewrites the global slash commands
+- `bun run deploy` / `void deploy` — ships live code and applies D1 migrations to production
 - `bun run register` — rewrites the global slash commands
-- `bun run d1:migrate:remote` — alters the production database
-- `bunx wrangler secret put ...`, or anything carrying `--remote`
+- `void secret ...`, `void db migrate --remote`, `void db restore`, `void project rollback`
+- anything `wrangler` that touches the account, or anything carrying `--remote`
 
 **Completion gate.** Before reporting work as done, actually run `bun run check` and
 `bun run test`, and report their real output. NEVER claim they pass without running them, and
@@ -69,8 +86,9 @@ never write "should pass".
 
 **Generated files — never hand-edit:**
 
-- `worker-configuration.d.ts` → regenerate with `bun run types`
-- `migrations/*.sql` → edit `src/schema.ts`, then `bunx drizzle-kit generate`
+- `.void/` → regenerate with `bunx void prepare`
+- `db/migrations/` → edit `db/schema.ts`, then `bun run db:generate`
+- `void.lock.json` → written by Void; commit it, never reorder its migration history
 
 ## 3. TypeScript
 
@@ -96,11 +114,13 @@ Two invariants currently hold across all of `src/`. Do not be the change that br
 ✓ import { type APIEmbed, REST } from "discord.js";
 ```
 
-Prefer `satisfies` when you want inference *and* checking. `Env` is a global from
-`worker-configuration.d.ts` — do not import it.
+Prefer `satisfies` when you want inference *and* checking. The Worker bindings are `AppEnv` from
+`src/app-env.ts` (`import type { AppEnv } from "./app-env"`); there is no global `Env`. Keys added to
+`env.ts` and Void-inferred bindings are typed after `void prepare`; plain `worker.vars` are not, so
+declare them in the `CloudBindings` augmentation in `src/app-env.ts`.
 
-Formatting is Biome's job: 2 spaces, 100 columns, double quotes, semicolons, trailing commas.
-Never hand-format; run `bun run fix`.
+Formatting is Oxfmt's job (`vite.config.ts`): 2 spaces, 120 columns, double quotes, no semicolons,
+trailing commas. Never hand-format; run `bun run fix`.
 
 ## 4. Discord
 
@@ -152,8 +172,8 @@ Use `fetchJson` from `lib/http.ts` for outbound JSON APIs; it throws on non-2xx.
 
 All D1 access goes through `src/db.ts`. Commands must not build Drizzle queries inline.
 
-`src/schema.ts` is the source of truth. Change it, then `bunx drizzle-kit generate`, then
-`bun run d1:migrate:local`. Never write or edit SQL under `migrations/` by hand.
+`db/schema.ts` is the source of truth. Change it, then `bun run db:generate`; the dev server and
+`void deploy` apply the result. Never write or edit SQL under `db/migrations/` by hand.
 
 ## 6. Workers runtime
 
@@ -217,8 +237,10 @@ works on workerd. NEVER run `bun add` on your own initiative.
 
 ## 10. Testing
 
-Vitest runs in real workerd via `@cloudflare/vitest-pool-workers`; `test/setup.ts` applies the D1
-migrations automatically.
+Vitest runs in Node through Vite+; import test APIs from `vite-plus/test`. Code that needs D1 gets
+a real local one from `createTestD1()` in `test/d1.ts` (Miniflare, with `db/migrations/` applied).
+Other bindings are fakes: `cloudflare:workers` is aliased to `test/fakes/cloudflare-workers.ts`,
+and tests that send to the queue `vi.mock("void/queues")`. Tests run with `TZ=UTC`, like workerd.
 
 **Tests are required for** anything that can be silently wrong: `src/lib/` transforms, `db.ts`
 queries, routing and ownership checks, signature verification, the summary pipeline, gateway
@@ -249,9 +271,9 @@ fix: cap GLM reasoning effort to avoid summary timeouts
 
 ## 12. Security
 
-- NEVER commit secrets. `.dev.vars` and `.dev.vars.*` are gitignored — keep it that way.
+- NEVER commit secrets. `.env` and `.env.*` are gitignored — keep it that way.
 - NEVER log, echo or print a token, key or signature value.
-- Secrets reach the Worker only via `wrangler secret put` (which you do not run) and are read
-  from `env`.
+- Secrets reach the Worker only via `void secret put` / `void secret sync` (which you do not run)
+  and are read from `env`.
 - Do not weaken `verify.ts`. Every interaction must have its Ed25519 signature checked before
   its body is trusted.

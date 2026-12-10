@@ -1,10 +1,11 @@
+import type { AppEnv } from "../src/app-env"
 import {
   type APIChatInputApplicationCommandInteraction,
   type APIEmbed,
   ApplicationCommandOptionType,
   type REST,
 } from "discord.js"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vite-plus/test"
 import { distanceCommand } from "../src/commands/distance"
 import { createTranslator } from "../src/lib/i18n"
 
@@ -50,8 +51,8 @@ async function run(options: { name: string; value: string }[]) {
     return {}
   })
 
-  distanceCommand.execute({
-    env: { DISCORD_APPLICATION_ID: "app" } as unknown as Env,
+  void distanceCommand.execute({
+    env: { DISCORD_APPLICATION_ID: "app" } as unknown as AppEnv,
     t: createTranslator("en"),
     locale: "en",
     rest: { patch } as unknown as REST,

@@ -107,3 +107,8 @@ dist
 .tern-port
 
 .wrangler
+.void-wrangler.jsonc
+.cloudflare
+.void
+.env.*
+.vitest/

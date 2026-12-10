@@ -1,6 +1,6 @@
-import { env, runInDurableObject } from "cloudflare:test"
+import type { AppEnv } from "../src/app-env"
 import { Routes } from "discord.js"
-import { describe, expect, it, vi } from "vitest"
+import { describe, expect, it, vi } from "vite-plus/test"
 import {
   checkBudget,
   INTENTS,
@@ -8,7 +8,8 @@ import {
   shouldInterfere,
   shouldResume,
   toHttpUrl,
-} from "../src/gateway/GatewayDO"
+  GatewayDurableObject,
+} from "../durable-objects/gateway"
 
 describe("toHttpUrl", () => {
   it("converts wss URLs to https", () => {
@@ -122,25 +123,32 @@ interface GatewayInternals {
   updateCounter(channelId: string, name: string): Promise<void>
 }
 
-async function withOpenGateway(
-  name: string,
-  run: (gateway: GatewayInternals, state: DurableObjectState) => Promise<void>,
-) {
-  const namespace = (env as unknown as Env).GATEWAY
-  await runInDurableObject(namespace.get(namespace.idFromName(name)), async (instance, state) => {
-    const gateway = instance as unknown as GatewayInternals
-    gateway.socket = { readyState: WebSocket.OPEN, send: vi.fn() }
-    try {
-      await run(gateway, state)
-    } finally {
-      await state.storage.deleteAlarm()
-    }
-  })
+function createState() {
+  const values = new Map<string, unknown>()
+  const storage = {
+    get: async (key: string) => values.get(key),
+    put: async (key: string | Record<string, unknown>, value?: unknown) => {
+      for (const [k, v] of typeof key === "string" ? [[key, value] as const] : Object.entries(key)) values.set(k, v)
+    },
+    delete: async (keys: string | string[]) => {
+      for (const key of Array.isArray(keys) ? keys : [keys]) values.delete(key)
+    },
+    setAlarm: async () => {},
+    deleteAlarm: async () => {},
+  }
+  return { storage } as unknown as DurableObjectState
 }
 
-describe("GatewayDO heartbeat", () => {
+async function withOpenGateway(run: (gateway: GatewayInternals, state: DurableObjectState) => Promise<void>) {
+  const state = createState()
+  const gateway = new GatewayDurableObject(state, { DISCORD_TOKEN: "token" } as AppEnv) as unknown as GatewayInternals
+  gateway.socket = { readyState: WebSocket.OPEN, send: vi.fn() }
+  await run(gateway, state)
+}
+
+describe("GatewayDurableObject heartbeat", () => {
   it("stores the latest sequence so a restart resumes from it", async () => {
-    await withOpenGateway("sequence", async (gateway, state) => {
+    await withOpenGateway(async (gateway, state) => {
       gateway.sequence = 42
       await gateway.alarm()
       expect(await state.storage.get("sequence")).toBe(42)
@@ -148,7 +156,7 @@ describe("GatewayDO heartbeat", () => {
   })
 
   it("applies a counter update that landed inside the debounce window", async () => {
-    await withOpenGateway("counter", async (gateway, state) => {
+    await withOpenGateway(async (gateway, state) => {
       const patch = vi.fn(async () => ({}))
       gateway.rest = { patch }
       await gateway.updateCounter("channel", "Members: 1")

@@ -1,11 +1,14 @@
+import { DurableObject } from "cloudflare:workers"
 import { type APIGuild, REST, Routes } from "discord.js"
-import { getGuildSettings } from "../db"
-import { appendLine, replyToInterfere } from "../interfere"
-import { createTranslator } from "../lib/i18n"
-import { searchGif } from "../lib/klipy"
-import { hasWords, isMentionTrigger, type MentionMessage, messageLine, replyToMention } from "../mention"
-import { createSummarizer, runSummaryPoll } from "../summary"
-import { fillMessage } from "./messages"
+import { defineDurableObject } from "void/durable"
+import { getGuildSettings } from "../src/db"
+import type { AppEnv } from "../src/app-env"
+import { fillMessage } from "../src/gateway/messages"
+import { appendLine, replyToInterfere } from "../src/interfere"
+import { createTranslator } from "../src/lib/i18n"
+import { searchGif } from "../src/lib/klipy"
+import { hasWords, isMentionTrigger, type MentionMessage, messageLine, replyToMention } from "../src/mention"
+import { createSummarizer, runSummaryPoll } from "../src/summary"
 
 const GATEWAY_URL = "wss://gateway.discord.gg"
 
@@ -90,7 +93,7 @@ interface MemberEventData {
   user: { id: string; username: string; bot?: boolean }
 }
 
-export class GatewayDO {
+export class GatewayDurableObject extends DurableObject<AppEnv> {
   private socket: WebSocket | null = null
   private connecting = false
   private stateLoaded = false
@@ -107,14 +110,12 @@ export class GatewayDO {
   private readonly activeDuringPoll = new Set<string>()
   private readonly rest: REST
 
-  constructor(
-    private readonly state: DurableObjectState,
-    private readonly env: Env,
-  ) {
+  constructor(ctx: DurableObjectState, env: AppEnv) {
+    super(ctx, env)
     this.rest = new REST({ version: "10" }).setToken(env.DISCORD_TOKEN)
   }
 
-  async fetch(request: Request) {
+  override async fetch(request: Request) {
     const url = new URL(request.url)
     if (url.pathname === "/ensure") {
       await this.ensureConnected()
@@ -143,7 +144,7 @@ export class GatewayDO {
     return new Response("Not Found", { status: 404 })
   }
 
-  async alarm() {
+  override async alarm() {
     if (this.awaitingAck) {
       await this.reconnect()
       return
@@ -151,7 +152,7 @@ export class GatewayDO {
     if (this.isOpen()) {
       this.awaitingAck = true
       this.send({ op: OP_HEARTBEAT, d: this.sequence })
-      await this.state.storage.put("sequence", this.sequence)
+      await this.ctx.storage.put("sequence", this.sequence)
       await this.scheduleAlarm(this.heartbeatInterval)
       await this.flushPendingCounters()
       return
@@ -265,7 +266,7 @@ export class GatewayDO {
       })
     }
     this.awaitingAck = false
-    await this.state.storage.delete(RECONNECT_ATTEMPTS_KEY)
+    await this.ctx.storage.delete(RECONNECT_ATTEMPTS_KEY)
     await this.scheduleAlarm(this.heartbeatInterval)
   }
 
@@ -278,7 +279,7 @@ export class GatewayDO {
         if (ready.resume_gateway_url) {
           this.resumeBase = ready.resume_gateway_url
         }
-        await this.state.storage.put({
+        await this.ctx.storage.put({
           sessionId: this.sessionId,
           sessionIntents: this.sessionIntents,
           sequence: this.sequence,
@@ -343,14 +344,14 @@ export class GatewayDO {
     const now = Date.now()
     const budget = checkBudget(
       {
-        lastUsedAt: await this.state.storage.get<number>(`mention-cooldown:${guildId}:${userId}`),
-        daily: await this.state.storage.get<{ date: string; count: number }>(`mention-daily:${guildId}`),
+        lastUsedAt: await this.ctx.storage.get<number>(`mention-cooldown:${guildId}:${userId}`),
+        daily: await this.ctx.storage.get<{ date: string; count: number }>(`mention-daily:${guildId}`),
       },
       now,
     )
     if (!budget.allowed) return false
-    await this.state.storage.put(`mention-cooldown:${guildId}:${userId}`, now)
-    await this.state.storage.put(`mention-daily:${guildId}`, { date: budget.date, count: budget.count })
+    await this.ctx.storage.put(`mention-cooldown:${guildId}:${userId}`, now)
+    await this.ctx.storage.put(`mention-daily:${guildId}`, { date: budget.date, count: budget.count })
     return true
   }
 
@@ -372,8 +373,8 @@ export class GatewayDO {
       const dailyKey = `interfere-daily:${message.guild_id}`
       const budget = checkBudget(
         {
-          lastUsedAt: await this.state.storage.get<number>(cooldownKey),
-          daily: await this.state.storage.get<{ date: string; count: number }>(dailyKey),
+          lastUsedAt: await this.ctx.storage.get<number>(cooldownKey),
+          daily: await this.ctx.storage.get<{ date: string; count: number }>(dailyKey),
         },
         now,
         INTERFERE_COOLDOWN_MS,
@@ -390,8 +391,8 @@ export class GatewayDO {
         this.transcript.get(`transcript:${message.channel_id}`) ?? [],
       )
       if (!posted) return
-      await this.state.storage.put(cooldownKey, now)
-      await this.state.storage.put(dailyKey, { date: budget.date, count: budget.count })
+      await this.ctx.storage.put(cooldownKey, now)
+      await this.ctx.storage.put(dailyKey, { date: budget.date, count: budget.count })
     } catch (error) {
       console.error(`Failed to answer a message in channel ${message.channel_id}`, error)
     }
@@ -441,14 +442,14 @@ export class GatewayDO {
 
   private async updateCounter(channelId: string, name: string) {
     const key = `counter:${channelId}`
-    const last = await this.state.storage.get<number>(key)
+    const last = await this.ctx.storage.get<number>(key)
     const now = Date.now()
     if (typeof last === "number" && now - last < COUNTER_DEBOUNCE_MS) {
       this.pendingCounters.set(channelId, name)
       return
     }
     this.pendingCounters.delete(channelId)
-    await this.state.storage.put(key, now)
+    await this.ctx.storage.put(key, now)
     try {
       await this.rest.patch(Routes.channel(channelId), { body: { name: name.slice(0, 100) } })
     } catch (error) {
@@ -474,29 +475,29 @@ export class GatewayDO {
   }
 
   private async scheduleAlarm(delayMs: number) {
-    await this.state.storage.setAlarm(Date.now() + delayMs)
+    await this.ctx.storage.setAlarm(Date.now() + delayMs)
   }
 
   private async scheduleReconnect() {
-    const attempts = (await this.state.storage.get<number>(RECONNECT_ATTEMPTS_KEY)) ?? 0
-    await this.state.storage.put(RECONNECT_ATTEMPTS_KEY, attempts + 1)
+    const attempts = (await this.ctx.storage.get<number>(RECONNECT_ATTEMPTS_KEY)) ?? 0
+    await this.ctx.storage.put(RECONNECT_ATTEMPTS_KEY, attempts + 1)
     await this.scheduleAlarm(reconnectDelay(attempts))
   }
 
   private async loadState() {
     if (this.stateLoaded) return
     this.stateLoaded = true
-    this.sessionId = (await this.state.storage.get<string>("sessionId")) ?? null
-    this.sessionIntents = (await this.state.storage.get<number>("sessionIntents")) ?? null
-    this.sequence = (await this.state.storage.get<number>("sequence")) ?? null
-    this.resumeBase = (await this.state.storage.get<string>("resumeBase")) ?? GATEWAY_URL
+    this.sessionId = (await this.ctx.storage.get<string>("sessionId")) ?? null
+    this.sessionIntents = (await this.ctx.storage.get<number>("sessionIntents")) ?? null
+    this.sequence = (await this.ctx.storage.get<number>("sequence")) ?? null
+    this.resumeBase = (await this.ctx.storage.get<string>("resumeBase")) ?? GATEWAY_URL
   }
 
   private async resetSession() {
     this.sessionId = null
     this.sessionIntents = null
     this.sequence = null
-    await this.state.storage.delete(["sessionId", "sessionIntents", "sequence"])
+    await this.ctx.storage.delete(["sessionId", "sessionIntents", "sequence"])
   }
 
   private async handleClose(code: number) {
@@ -519,3 +520,5 @@ export class GatewayDO {
     await this.scheduleReconnect()
   }
 }
+
+export default defineDurableObject({ name: "gateway", class: GatewayDurableObject })

@@ -1,7 +1,6 @@
-import { env } from "cloudflare:test"
 import { createAI } from "agents/models/ai-sdk"
 import { generateText } from "ai"
-import { describe, it } from "vitest"
+import { describe, it } from "vite-plus/test"
 import { SUMMARY_MODEL, SUMMARY_REQUEST, summarizeWindow, type TranscriptMessage } from "../src/summary"
 import { SUMMARY_PROMPTS, type SummaryPrompts } from "../src/summary-prompts"
 
@@ -107,16 +106,18 @@ function detectLanguage(text: string) {
   return english > italian ? "en" : "it"
 }
 
-const evalEnv = env as unknown as { SUMMARY_EVAL?: string; SUMMARY_EVAL_CONFIGS?: string }
-const enabled = evalEnv.SUMMARY_EVAL === "1"
-const requested = (evalEnv.SUMMARY_EVAL_CONFIGS ?? "")
+const enabled = process.env.SUMMARY_EVAL === "1"
+const requested = (process.env.SUMMARY_EVAL_CONFIGS ?? "")
   .split(",")
   .map((label) => label.trim())
   .filter(Boolean)
 const selected = requested.length === 0 ? CONFIGS : CONFIGS.filter((c) => requested.includes(c.label))
 
-function makeSummarize(ai: Env["AI"], cfg: EvalConfig) {
-  const provider = createAI({ binding: ai })
+function makeSummarize(cfg: EvalConfig) {
+  const provider = createAI({
+    accountId: process.env.CLOUDFLARE_ACCOUNT_ID ?? "",
+    apiToken: process.env.CLOUDFLARE_API_TOKEN ?? "",
+  })
   return async (system: string, user: string) => {
     const text = (
       await generateText({
@@ -175,7 +176,7 @@ async function evalCase(
   for (let run = 1; run <= 3; run++) {
     const started = Date.now()
     try {
-      const summary = await summarizeWindow(makeSummarize((env as unknown as Env).AI, cfg), messages, cfg.prompts)
+      const summary = await summarizeWindow(makeSummarize(cfg), messages, cfg.prompts)
       const traps = countMatches(summary, trapWords)
       const covered = countMatches(summary, facts)
       const swapped = findAttributionTraps(summary, attributionTraps)

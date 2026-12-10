@@ -7,6 +7,7 @@ import {
   Routes,
   SlashCommandBuilder,
 } from "discord.js"
+import { queues } from "void/queues"
 import { addSummaryChannel, getSummaryChannel, listSummaryChannelsForGuild, removeSummaryChannel } from "../db"
 import { permissionErrorMessage } from "../lib/discord-errors"
 import { deferredResponse, ERROR_COLOR, ephemeralEmbed, ephemeralError, SUCCESS_COLOR } from "../respond"
@@ -230,7 +231,7 @@ export const summaryCommand: Command = {
         const requested = getSubOption(subcommand, "messages", ApplicationCommandOptionType.Integer)
         const needed = typeof requested === "number" ? clamp(requested, MIN_THRESHOLD, MAX_THRESHOLD) : MIN_THRESHOLD
         try {
-          await env.alwenobot_summary.send({
+          await queues.summary.send({
             kind: "summary",
             guildId,
             channelId,
